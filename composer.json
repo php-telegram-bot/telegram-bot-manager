@@ -18,15 +18,15 @@
         }
     ],
     "require": {
-        "php": "^8.3",
+        "php": "~8.4.27 || ^8.5.12",
         "longman/telegram-bot": "^0.85",
         "longman/ip-tools": "^1.2",
         "psr/log": "^1.0|^2.0|^3.0"
     },
     "require-dev": {
         "php-parallel-lint/php-parallel-lint": "^1.3",
-        "phpunit/phpunit": "13.*",
-        "squizlabs/php_codesniffer": "4.0.*"
+        "phpunit/phpunit": "^13.4",
+        "squizlabs/php_codesniffer": "^4.0"
     },
     "autoload": {
         "psr-4": {
@@ -54,9 +54,6 @@
         ],
         "test-cov-live": [
             "vendor/bin/phpunit --coverage-clover coverage.xml"
-        ],
-        "test-cov-upload": [
-            "curl -s https://codecov.io/bash | bash"
         ]
     }
 }

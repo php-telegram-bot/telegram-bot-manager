@@ -31,6 +31,7 @@ class Params
         'secret',
         'validate_request',
         'valid_ips',
+        'trusted_proxies',
         'webhook',
         'logging',
         'limiter',
@@ -135,8 +136,11 @@ class Params
         $args = array_slice($_SERVER['argv'], 1);
 
         foreach ($args as $arg) {
-            @list($key, $val) = explode('=', $arg);
-            isset($key, $val) && $this->script_params[$key] = $val;
+            // Limit to 2 parts, so that values may contain "=" themselves.
+            $parts = explode('=', $arg, 2);
+            if (count($parts) === 2) {
+                $this->script_params[$parts[0]] = $parts[1];
+            }
         }
     }
 

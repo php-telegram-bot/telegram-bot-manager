@@ -10,6 +10,8 @@
 
 namespace TelegramBot\TelegramBotManager\Exception;
 
-class BotManagerException extends \Exception
+use Exception;
+
+class BotManagerException extends Exception
 {
 }

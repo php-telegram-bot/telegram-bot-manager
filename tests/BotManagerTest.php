@@ -10,7 +10,10 @@
 
 namespace TelegramBot\TelegramBotManager\Tests;
 
+use Longman\TelegramBot\Entities\ServerResponse;
 use Longman\TelegramBot\Telegram;
+use PHPUnit\Framework\Attributes\Group;
+use PHPUnit\Framework\Attributes\RunInSeparateProcess;
 use TelegramBot\TelegramBotManager\BotManager;
 use TelegramBot\TelegramBotManager\Exception\InvalidAccessException;
 use TelegramBot\TelegramBotManager\Exception\InvalidParamsException;
@@ -86,14 +89,14 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
     public function testNoVitalsFail(): void
     {
         $this->expectException(InvalidParamsException::class);
-        $this->expectExceptionMessage('Some vital info is missing: api_key');
+        $this->expectExceptionMessageIs('Some vital info is missing: api_key');
         new BotManager([]);
     }
 
     public function testIncompleteVitalsFail(): void
     {
         $this->expectException(InvalidParamsException::class);
-        $this->expectExceptionMessage('Some vital info is missing: secret');
+        $this->expectExceptionMessageIs('Some vital info is missing: secret');
 
         new BotManager([
             'api_key' => '12345:api_key',
@@ -118,7 +121,7 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
     public function testValidateSecretFail(): void
     {
         $this->expectException(InvalidAccessException::class);
-        $this->expectExceptionMessage('Invalid access');
+        $this->expectExceptionMessageIs('Invalid access');
 
         $_GET       = ['s' => 'NOT_my_secret_12345'];
         $botManager = new BotManager(array_merge(ParamsTest::$demo_vital_params, [
@@ -145,44 +148,49 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertTrue(true);
     }
 
+    /**
+     * Build a server response like the Telegram API returns for (set|delete)Webhook.
+     */
+    private static function webhookResponse(string $description): ServerResponse
+    {
+        return new ServerResponse(['ok' => true, 'result' => true, 'description' => $description]);
+    }
+
     public function testValidateAndSetWebhookSuccess(): void
     {
-        self::markTestSkipped('Mocking requires rewrite, skip for now...');
-
         $botManager = new BotManager(array_merge(ParamsTest::$demo_vital_params, [
-            'webhook' => ['url' => 'https://web/hook.php'],
+            'webhook' => [
+                'url'             => 'https://web/hook.php',
+                'max_connections' => 20,
+                'allowed_updates' => [],  // Empty array must be passed on.
+                'certificate'     => '',  // Empty values must be filtered out.
+                'secret_token'    => 'top-secret',
+            ],
             'secret'  => 'secret_12345',
         ]));
 
-        TestHelpers::setObjectProperty(
-            $botManager,
-            'telegram',
-            $this->getMockBuilder(Telegram::class)
-                ->disableOriginalConstructor()
-                ->setMethods(['setWebhook', 'deleteWebhook', 'getDescription'])
-                ->getMock()
-        );
-
-        $telegram = $botManager->getTelegram();
-
-        /** @var \PHPUnit_Framework_MockObject_MockObject $telegram */
+        $telegram = $this->createMock(Telegram::class);
         $telegram
+            ->expects(self::exactly(3)) // set, set, reset
             ->method('setWebhook')
-            ->with('https://web/hook.php?a=handle&s=secret_12345')
-            ->will(static::returnSelf());
+            ->with(
+                'https://web/hook.php?a=handle&s=secret_12345',
+                ['max_connections' => 20, 'allowed_updates' => [], 'secret_token' => 'top-secret']
+            )
+            ->willReturnOnConsecutiveCalls(
+                self::webhookResponse('Webhook was set'),
+                self::webhookResponse('Webhook is already set'),
+                self::webhookResponse('Webhook was set'),
+            );
         $telegram
+            ->expects(self::exactly(3)) // reset, unset, unset
             ->method('deleteWebhook')
-            ->will(static::returnSelf());
-        $telegram
-            ->method('getDescription')
-            ->will(static::onConsecutiveCalls(
-                'Webhook was set', // set
-                'Webhook is already set',
-                'Webhook was deleted', // reset
-                'Webhook was set',
-                'Webhook was deleted', //unset
-                'Webhook is already deleted'
-            ));
+            ->willReturnOnConsecutiveCalls(
+                self::webhookResponse('Webhook was deleted'),
+                self::webhookResponse('Webhook was deleted'),
+                self::webhookResponse('Webhook is already deleted'),
+            );
+        TestHelpers::setObjectProperty($botManager, 'telegram', $telegram);
 
         TestHelpers::setObjectProperty($botManager->getAction(), 'action', 'set');
         $output = $botManager->validateAndSetWebhook()->getOutput();
@@ -203,10 +211,30 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertSame('Webhook is already deleted' . PHP_EOL, $output);
     }
 
-    /**
-     * @group live
-     * @runInSeparateProcess
-     */
+    public function testValidateAndSetWebhookUrlWithQueryString(): void
+    {
+        $botManager = new BotManager(array_merge(ParamsTest::$demo_vital_params, [
+            'webhook' => ['url' => 'https://web/hook.php?bot=1'],
+            'secret'  => 'secret_12345',
+        ]));
+
+        $telegram = $this->createMock(Telegram::class);
+        $telegram
+            ->expects(self::once())
+            ->method('setWebhook')
+            ->with('https://web/hook.php?bot=1&a=handle&s=secret_12345', [])
+            ->willReturn(self::webhookResponse('Webhook was set'));
+        $telegram
+            ->expects(self::never())
+            ->method('deleteWebhook');
+        TestHelpers::setObjectProperty($botManager, 'telegram', $telegram);
+
+        TestHelpers::setObjectProperty($botManager->getAction(), 'action', 'set');
+        self::assertSame('Webhook was set' . PHP_EOL, $botManager->validateAndSetWebhook()->getOutput());
+    }
+
+    #[Group('live')]
+    #[RunInSeparateProcess]
     public function testValidateAndSetWebhookSuccessLiveBot(): void
     {
         $botManager = new BotManager(array_merge(self::$live_params, [
@@ -236,10 +264,8 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertSame('Webhook is already deleted' . PHP_EOL, $output);
     }
 
-    /**
-     * @group live
-     * @runInSeparateProcess
-     */
+    #[Group('live')]
+    #[RunInSeparateProcess]
     public function testDeleteWebhookViaRunLiveBot(): void
     {
         $this->makeRequestIpValid();
@@ -256,7 +282,7 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
     public function testValidateAndSetWebhookFailSetWithoutWebhook(): void
     {
         $this->expectException(\TelegramBot\TelegramBotManager\Exception\InvalidWebhookException::class);
-        $this->expectExceptionMessage('Invalid webhook');
+        $this->expectExceptionMessageIs('Invalid webhook');
 
         $_GET = ['a' => 'set'];
         (new BotManager(array_merge(ParamsTest::$demo_vital_params, [
@@ -267,7 +293,7 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
     public function testValidateAndSetWebhookFailResetWithoutWebhook(): void
     {
         $this->expectException(\TelegramBot\TelegramBotManager\Exception\InvalidWebhookException::class);
-        $this->expectExceptionMessage('Invalid webhook');
+        $this->expectExceptionMessageIs('Invalid webhook');
 
         $_GET = ['a' => 'reset'];
         (new BotManager(array_merge(ParamsTest::$demo_vital_params, [
@@ -368,6 +394,35 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertEquals($extras['commands']['configs']['weather'], $telegram->getCommandConfig('weather'));
     }
 
+    public static function customGetUpdatesCallback(ServerResponse $response): string
+    {
+        return 'static method: ' . ($response->isOk() ? 'ok' : 'fail');
+    }
+
+    public function testCustomGetUpdatesCallback(): void
+    {
+        $botManager = new BotManager(ParamsTest::$demo_vital_params);
+
+        $telegram = $this->createMock(Telegram::class);
+        $telegram
+            ->expects(self::exactly(3))
+            ->method('handleGetUpdates')
+            ->willReturn(new ServerResponse(['ok' => true, 'result' => []]));
+        TestHelpers::setObjectProperty($botManager, 'telegram', $telegram);
+
+        // Closure.
+        $botManager->setCustomGetUpdatesCallback(static fn (ServerResponse $r): string => 'closure: ' . count($r->getResult()));
+        self::assertSame('closure: 0', $botManager->handleGetUpdates()->getOutput());
+
+        // Array callable.
+        $botManager->setCustomGetUpdatesCallback([self::class, 'customGetUpdatesCallback']);
+        self::assertSame('static method: ok', $botManager->handleGetUpdates()->getOutput());
+
+        // String callable.
+        $botManager->setCustomGetUpdatesCallback(self::class . '::customGetUpdatesCallback');
+        self::assertSame('static method: ok', $botManager->handleGetUpdates()->getOutput());
+    }
+
     public function testGetOutput(): void
     {
         $botManager = new BotManager(ParamsTest::$demo_vital_params);
@@ -439,6 +494,56 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertTrue($botManager->isValidRequest());
         $_SERVER['REMOTE_ADDR'] = '91.108.8.0';
         self::assertFalse($botManager->isValidRequest());
+
+        // Loopback is not a Telegram IP and must be allowed explicitly via `valid_ips`.
+        $_SERVER['REMOTE_ADDR'] = '127.0.0.1';
+        self::assertFalse($botManager->isValidRequest());
+
+        $botManager = new BotManager(array_merge(ParamsTest::$demo_vital_params, [
+            'valid_ips' => ['127.0.0.1'],
+        ]));
+        self::assertTrue($botManager->isValidRequest());
+    }
+
+    public function testIsValidRequestIpIgnoresForwardedHeadersFromUntrustedClients(): void
+    {
+        $botManager = new BotManager(ParamsTest::$demo_vital_params);
+
+        // Spoofed headers from a non-Telegram client must not be believed.
+        $_SERVER['REMOTE_ADDR']          = '1.1.1.1';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '149.154.167.197';
+        $_SERVER['HTTP_CLIENT_IP']       = '149.154.167.197';
+        self::assertFalse($botManager->isValidRequest());
+
+        // Without trusted proxies, a real Telegram IP is not overridden by a forged header either.
+        $_SERVER['REMOTE_ADDR']          = '149.154.167.197';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '1.1.1.1';
+        self::assertTrue($botManager->isValidRequest());
+    }
+
+    public function testIsValidRequestIpTrustedProxies(): void
+    {
+        $botManager = new BotManager(array_merge(ParamsTest::$demo_vital_params, [
+            'trusted_proxies' => ['127.0.0.1', '10.0.0.0/8'],
+        ]));
+
+        // Request via trusted proxies, originating from Telegram.
+        $_SERVER['REMOTE_ADDR']          = '127.0.0.1';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '149.154.167.197, 10.1.2.3';
+        self::assertTrue($botManager->isValidRequest());
+
+        // Client prepended a fake Telegram IP, but the real client IP (added by our proxy) is not Telegram.
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '149.154.167.197, 1.1.1.1, 10.1.2.3';
+        self::assertFalse($botManager->isValidRequest());
+
+        // Malformed header falls back to the proxy itself, which is not a valid Telegram IP.
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = 'garbage';
+        self::assertFalse($botManager->isValidRequest());
+
+        // Header from a non-trusted remote is ignored.
+        $_SERVER['REMOTE_ADDR']          = '1.1.1.1';
+        $_SERVER['HTTP_X_FORWARDED_FOR'] = '149.154.167.197';
+        self::assertFalse($botManager->isValidRequest());
     }
 
     public function testIsValidRequestSecretTokenValidation(): void
@@ -474,10 +579,8 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertTrue($botManager->isValidRequest());
     }
 
-    /**
-     * @group live
-     * @runInSeparateProcess
-     */
+    #[Group('live')]
+    #[RunInSeparateProcess]
     public function testGetUpdatesLiveBot(): void
     {
         $this->makeRequestIpValid();
@@ -486,10 +589,8 @@ class BotManagerTest extends \PHPUnit\Framework\TestCase
         self::assertStringContainsString('Updates processed: 0', $output);
     }
 
-    /**
-     * @group live
-     * @runInSeparateProcess
-     */
+    #[Group('live')]
+    #[RunInSeparateProcess]
     public function testGetUpdatesLoopLiveBot(): void
     {
         $this->makeRequestIpValid();

@@ -10,21 +10,23 @@
 
 namespace TelegramBot\TelegramBotManager\Tests;
 
+use PHPUnit\Framework\TestCase;
+use TelegramBot\TelegramBotManager\Exception\InvalidParamsException;
 use TelegramBot\TelegramBotManager\Params;
 
-class ParamsTest extends \PHPUnit\Framework\TestCase
+class ParamsTest extends TestCase
 {
     /**
      * @var array Demo vital parameters.
      */
-    public static $demo_vital_params = [
+    public static array $demo_vital_params = [
         'api_key' => '12345:api_key',
     ];
 
     /**
      * @var array Demo extra parameters.
      */
-    public static $demo_extra_params = [
+    public static array $demo_extra_params = [
         'bot_username'     => 'test_bot',
         'secret'           => 'secret_12345',
         'validate_request' => true,
@@ -82,6 +84,9 @@ class ParamsTest extends \PHPUnit\Framework\TestCase
         $_GET = [];
     }
 
+    /**
+     * @throws InvalidParamsException
+     */
     public function testConstruct(): void
     {
         new Params(self::$demo_vital_params);
@@ -90,21 +95,24 @@ class ParamsTest extends \PHPUnit\Framework\TestCase
 
     public function testConstructWithoutApiKey(): void
     {
-        $this->expectExceptionMessage("Some vital info is missing: api_key");
-        $this->expectException(\TelegramBot\TelegramBotManager\Exception\InvalidParamsException::class);
+        $this->expectExceptionMessageIs("Some vital info is missing: api_key");
+        $this->expectException(InvalidParamsException::class);
         new Params([]);
     }
 
     public function testConstructWithWebhookWithoutSecret(): void
     {
-        $this->expectExceptionMessage("Some vital info is missing: secret");
-        $this->expectException(\TelegramBot\TelegramBotManager\Exception\InvalidParamsException::class);
+        $this->expectExceptionMessageIs("Some vital info is missing: secret");
+        $this->expectException(InvalidParamsException::class);
         new Params([
             'api_key' => '12345:api_key',
             'webhook' => self::$demo_extra_params['webhook'],
         ]);
     }
 
+    /**
+     * @throws InvalidParamsException
+     */
     public function testScriptParamInvalidParameterFormat(): void
     {
         $_SERVER['argv'] = [basename(__FILE__), 'invalid-param-format'];
@@ -116,6 +124,9 @@ class ParamsTest extends \PHPUnit\Framework\TestCase
         self::assertEmpty($params->getScriptParams());
     }
 
+    /**
+     * @throws InvalidParamsException
+     */
     public function testSetAndGetScriptParams(): void
     {
         $_SERVER['argv'] = [basename(__FILE__)];
@@ -134,8 +145,16 @@ class ParamsTest extends \PHPUnit\Framework\TestCase
         self::assertEquals(['a' => 'handle', 's' => 'secret_12345'], $params->getScriptParams());
 
         self::assertNull($params->getScriptParam('non-existent'));
+
+        // Values may contain "=" themselves.
+        $_SERVER['argv'] = [basename(__FILE__), 's=abc=def=='];
+        $params          = new Params(self::$demo_vital_params);
+        self::assertEquals('abc=def==', $params->getScriptParam('s'));
     }
 
+    /**
+     * @throws InvalidParamsException
+     */
     public function testSetAndGetBotParams(): void
     {
         $all_params = array_merge(self::$demo_vital_params, self::$demo_extra_params);

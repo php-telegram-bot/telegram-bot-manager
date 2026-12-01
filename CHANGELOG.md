@@ -7,11 +7,21 @@ Exclamation symbols (:exclamation:) note something of importance e.g. breaking c
 ### Notes
 - [:ledger: View file changes][Unreleased]
 ### Added
+- New `trusted_proxies` bot parameter, to read the client IP from `X-Forwarded-For` when running behind a reverse proxy.
 ### Changed
+- Bumped core to version 0.85.*.
+- :exclamation: Minimum PHP 8.4.27 or 8.5.12 (security fixes).
+- Tests use PHPUnit 13 attributes; CI runs on PHP 8.4 and 8.5.
 ### Deprecated
 ### Removed
+- Removed the `test-cov-upload` composer script (coverage is uploaded via `codecov/codecov-action` in CI).
 ### Fixed
+- CLI parameters may now contain `=` in their value (e.g. `s=abc=def`).
+- `BotManager::VERSION` now matches the latest release.
 ### Security
+- :exclamation: The `X-Forwarded-For` and `Client-IP` headers are no longer trusted by default, as any client can forge them. If you run behind a reverse proxy, add it to `trusted_proxies`.
+- Removed loopback `127.0.0.0/8` from `TELEGRAM_IP_RANGES`. Add it to `valid_ips` if you really need it.
+- Secrets and secret tokens are compared in constant time using `hash_equals()`.
 
 ## [2.1.0] - 2023-05-27
 ### Notes
