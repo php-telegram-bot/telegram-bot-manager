@@ -1,4 +1,6 @@
 build:
+  # The legacy default image ships OpenSSL 1.1.0, which is too old to build PHP 8.4 (needs >= 1.1.1).
+  image: default-jammy
   environment:
     php: 8.4.27
   nodes:
