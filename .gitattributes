@@ -3,3 +3,6 @@
 /phpcs.xml.dist export-ignore
 /phpunit.xml.dist export-ignore
 /tests export-ignore
+
+# Normalize line endings: always LF in the repository and working tree (PSR-12 / phpcs).
+* text=auto eol=lf

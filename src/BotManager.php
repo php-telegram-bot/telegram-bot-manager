@@ -29,13 +29,15 @@ use TelegramBot\TelegramBotManager\Exception\InvalidWebhookException;
 
 class BotManager
 {
-    public const VERSION = '2.0.0';
+    public const string VERSION = '2.1.0';
 
     /**
+     * Only Telegram's own ranges belong here. Extra IPs (e.g. a local proxy) go into the `valid_ips` param.
+     *
      * @link https://core.telegram.org/bots/webhooks#the-short-version
      * @var array Telegram webhook servers IP ranges
      */
-    public const TELEGRAM_IP_RANGES = ['149.154.160.0/20', '91.108.4.0/22'];
+    public const array TELEGRAM_IP_RANGES = ['149.154.160.0/20', '91.108.4.0/22'];
 
     private string $output = '';
     private Telegram $telegram;
@@ -118,9 +120,9 @@ class BotManager
     {
         // If we're running from CLI, secret isn't necessary.
         if ($force || 'cli' !== PHP_SAPI) {
-            $secret     = $this->params->getBotParam('secret');
+            $secret = $this->params->getBotParam('secret');
             $secret_get = $this->params->getScriptParam('s');
-            if (!isset($secret, $secret_get) || $secret !== $secret_get) {
+            if (!is_string($secret) || !is_string($secret_get) || !hash_equals($secret, $secret_get)) {
                 throw new InvalidAccessException('Invalid access');
             }
         }
@@ -147,10 +149,10 @@ class BotManager
 
         if ($this->action->isAction(['set', 'reset'])) {
             $webhook_params = array_filter([
-                'certificate'     => $webhook['certificate'] ?? null,
+                'certificate' => $webhook['certificate'] ?? null,
                 'max_connections' => $webhook['max_connections'] ?? null,
                 'allowed_updates' => $webhook['allowed_updates'] ?? null,
-                'secret_token'    => $webhook['secret_token'] ?? null,
+                'secret_token' => $webhook['secret_token'] ?? null,
             ], function ($v, $k) {
                 if ($k === 'allowed_updates') {
                     // Special case for allowed_updates, which can be an empty array.
@@ -199,11 +201,11 @@ class BotManager
     protected function setBotExtrasTelegram(): static
     {
         $simple_extras = [
-            'admins'         => 'enableAdmins',
+            'admins' => 'enableAdmins',
             'commands.paths' => 'addCommandsPaths',
-            'custom_input'   => 'setCustomInput',
+            'custom_input' => 'setCustomInput',
             'paths.download' => 'setDownloadPath',
-            'paths.upload'   => 'setUploadPath',
+            'paths.upload' => 'setUploadPath',
         ];
         // For simple telegram extras, just pass the single param value to the Telegram method.
         foreach ($simple_extras as $param_key => $method) {
@@ -301,7 +303,7 @@ class BotManager
             return 604800; // Default to 7 days.
         }
 
-        return max(0, (int) $loop_time);
+        return max(0, (int)$loop_time);
     }
 
     public function getLoopInterval(): int
@@ -313,7 +315,7 @@ class BotManager
         }
 
         // Minimum interval is 1 second.
-        return max(1, (int) $interval_time);
+        return max(1, (int)$interval_time);
     }
 
     /**
@@ -338,7 +340,7 @@ class BotManager
 
     public function setCustomGetUpdatesCallback(callable $callback): static
     {
-        $this->custom_get_updates_callback = Closure::fromCallable($callback);
+        $this->custom_get_updates_callback = $callback(...);
 
         return $this;
     }
@@ -371,7 +373,7 @@ class BotManager
         }
 
         /** @var Update[] $results */
-        $results = array_filter((array) $get_updates_response->getResult());
+        $results = array_filter((array)$get_updates_response->getResult());
 
         $output = sprintf(
             '%s - Updates processed: %d' . PHP_EOL,
@@ -383,14 +385,14 @@ class BotManager
             $update_content = $result->getUpdateContent();
 
             $chat_id = 'n/a';
-            $text    = $result->getUpdateType();
+            $text = $result->getUpdateType();
 
             if ($update_content instanceof Message) {
                 $chat_id = $update_content->getChat()->getId();
-                $text    .= ";{$update_content->getType()}";
+                $text .= ";{$update_content->getType()}";
             } elseif ($update_content instanceof InlineQuery || $update_content instanceof ChosenInlineResult) {
                 $chat_id = $update_content->getFrom()->getId();
-                $text    .= ";{$update_content->getQuery()}";
+                $text .= ";{$update_content->getQuery()}";
             } elseif ($update_content instanceof CallbackQuery) {
                 $message = $update_content->getMessage();
                 if ($message && $message->getChat()) {
@@ -422,7 +424,7 @@ class BotManager
 
     public function getOutput(): string
     {
-        $output       = $this->output;
+        $output = $this->output;
         $this->output = '';
 
         return $output;
@@ -441,27 +443,58 @@ class BotManager
 
     protected function isValidRequestIp(): bool
     {
-        $ip = $_SERVER['REMOTE_ADDR'] ?? '0.0.0.0';
-        foreach (['HTTP_CLIENT_IP', 'HTTP_X_FORWARDED_FOR'] as $key) {
-            if (filter_var($_SERVER[$key] ?? null, FILTER_VALIDATE_IP)) {
-                $ip = $_SERVER[$key];
-                break;
-            }
+        $ip = $this->getClientIp();
+        if (!filter_var($ip, FILTER_VALIDATE_IP)) {
+            return false;
         }
 
         return Ip::match($ip, array_merge(
             self::TELEGRAM_IP_RANGES,
-            (array) $this->params->getBotParam('valid_ips', [])
+            (array)$this->params->getBotParam('valid_ips', [])
         ));
+    }
+
+    /**
+     * Get the IP address of the client making the request.
+     *
+     * The X-Forwarded-For header can be set by anybody, so it is only used when the request
+     * comes from one of the configured `trusted_proxies`. The header is then walked from the
+     * closest hop backwards, skipping trusted proxies, until the first untrusted address.
+     */
+    protected function getClientIp(): string
+    {
+        $ip = (string)($_SERVER['REMOTE_ADDR'] ?? '0.0.0.0');
+
+        $trusted_proxies = (array)$this->params->getBotParam('trusted_proxies', []);
+        if ($trusted_proxies === [] || !filter_var($ip, FILTER_VALIDATE_IP) || !Ip::match($ip, $trusted_proxies)) {
+            return $ip;
+        }
+
+        $forwarded_ips = array_map('trim', explode(',', (string)($_SERVER['HTTP_X_FORWARDED_FOR'] ?? '')));
+        foreach (array_reverse($forwarded_ips) as $forwarded_ip) {
+            if (!filter_var($forwarded_ip, FILTER_VALIDATE_IP)) {
+                // Malformed chain, stop here and use the last valid hop.
+                break;
+            }
+
+            $ip = $forwarded_ip;
+            if (!Ip::match($ip, $trusted_proxies)) {
+                break;
+            }
+        }
+
+        return $ip;
     }
 
     protected function isValidRequestSecretToken(): bool
     {
-        $secret_token     = $this->params->getBotParam('webhook.secret_token');
+        $secret_token = $this->params->getBotParam('webhook.secret_token');
         $secret_token_api = $_SERVER['HTTP_X_TELEGRAM_BOT_API_SECRET_TOKEN'] ?? null;
 
         if ($secret_token || $secret_token_api) {
-            return $secret_token === $secret_token_api;
+            return is_string($secret_token)
+                && is_string($secret_token_api)
+                && hash_equals($secret_token, $secret_token_api);
         }
 
         return true;

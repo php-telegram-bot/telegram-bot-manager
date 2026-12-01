@@ -22,28 +22,28 @@ Substitute them like <API_KEY> or <USER_ID> etc.
 <!-- Fill in the relevant information below to help triage your pull request. -->
 <!-- Please enter exact version numbers, not just "latest" etc.! -->
 
-|  ?                               |  !
-| ---                              | ---
-| Operating system                 | Name and version
-| PHP Telegram Bot Manager version | x.y.z
-| PHP Telegram Bot version         | x.y.z
-| PHP version                      | x.y.z
-| MySQL version                    | x.y.z / none
-| Update Method                    | Webhook / getUpdates
-| Self-signed certificate          | yes / no
-| RAW update (if available)        | `{...}`
+| ?                                | !                    |
+|----------------------------------|----------------------|
+| Operating system                 | Name and version     |
+| PHP Telegram Bot Manager version | x.y.z                |
+| PHP Telegram Bot version         | x.y.z                |
+| PHP version                      | x.y.z                |
+| MySQL version                    | x.y.z / none         |
+| Update Method                    | Webhook / getUpdates |
+| Self-signed certificate          | yes / no             |
+| RAW update (if available)        | `{...}`              |
 
 #### Summary
 
 <!-- Provide a summary describing the problem you are experiencing. -->
 
-#### Previous behaviour
+#### Previous behavior
 
-<!-- What was the previous (working) behaviour? -->
+<!-- What was the previous (working) behavior? -->
 
-#### Current behaviour
+#### Current behavior
 
-<!-- What is the current (broken) behaviour? -->
+<!-- What is the current (broken) behavior? -->
 
 #### How to reproduce
 
@@ -52,6 +52,6 @@ Provide steps to reproduce the bug.
 If possible, also add any relevant code snippet.
 -->
 
-#### Expected behaviour
+#### Expected behavior
 
-<!-- What was the expected (correct) behaviour? -->
+<!-- What was the expected (correct) behavior? -->

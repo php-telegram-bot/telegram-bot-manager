@@ -8,11 +8,11 @@ Make sure this pull request is pointed towards the "develop" branch and refers t
 
 <!-- Fill in the relevant information below to help triage your pull request. -->
 
-| ?            |  !
-|---           | ---
-| Type         | bug / feature / improvement
-| BC Break     | yes / no
-| Fixed issues | <!-- use #NUM format to reference an issue -->
+| ?            | !                                              |
+|--------------|------------------------------------------------|
+| Type         | bug / feature / improvement                    |
+| BC Break     | yes / no                                       |
+| Fixed issues | <!-- use #NUM format to reference an issue --> |
 
 #### Summary
 

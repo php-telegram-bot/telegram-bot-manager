@@ -168,7 +168,7 @@ Set the webhook? Enable admins? Add custom command paths?
 **All no problem!**
 
 The `secret` is a user-defined key that is required to execute any of the library's features via webhook.
-Best make it long, random and very unique!
+Best make it long, random and unique!
 
 For 84 random characters:
 - If you have `pwgen` installed, just execute `pwgen 84 1` and copy the output.
@@ -212,6 +212,11 @@ $bot = new BotManager([
         '5.6.*',           // wildcard
         '1.1.1.1-2.2.2.2', // range
     ],
+    // (array) Reverse proxies (e.g. a local nginx) that may set the `X-Forwarded-For` header.
+    // Without this, forwarding headers are ignored and the connecting IP (`REMOTE_ADDR`) is checked.
+    'trusted_proxies'  => [
+        '127.0.0.1',
+    ],
 
     // (array) All options that have to do with the limiter.
     'limiter'          => [
@@ -227,7 +232,7 @@ $bot = new BotManager([
     // (array) An array of user ids that have admin access to your bot (must be integers).
     'admins'           => [12345],
 
-    // (array) Mysql credentials to connect a database (necessary for [`getUpdates`](#using-getupdates-method) method!).
+    // (array) MySQL credentials to connect a database (necessary for [`getUpdates`](#using-getupdates-method) method!).
     'mysql'            => [
         'host'         => '127.0.0.1',
         'port'         => 3306,           // optional
@@ -347,6 +352,12 @@ API_KEY="12345:your_api_key"
 BOT_USERNAME="username_of_your_bot"
 ```
 It probably makes sense for you to create a new dummy bot for this.
+
+Run the code checks and the (non-live) test suite locally with:
+```
+composer check-code
+composer test
+```
 
 ## Security
 

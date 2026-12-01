@@ -28,7 +28,7 @@ class ActionTest extends \PHPUnit\Framework\TestCase
     public function testConstructFail(): void
     {
         $this->expectException(InvalidActionException::class);
-        $this->expectExceptionMessage('Invalid action: non-existent');
+        $this->expectExceptionMessageIs('Invalid action: non-existent');
         new Action('non-existent');
     }
 
